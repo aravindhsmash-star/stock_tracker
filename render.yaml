@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: trade-tracker
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: CRON_SECRET
+        generateValue: true
+      - key: INVITE_CODE
+        sync: false
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false

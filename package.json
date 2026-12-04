@@ -1,0 +1,15 @@
+{
+  "name": "trade-tracker",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Shared buy/sell call tracker with private buys, hourly NSE price checks and Telegram alerts.",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "import-calls": "node scripts/import-calls.js"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "pg": "^8.11.3"
+  }
+}
