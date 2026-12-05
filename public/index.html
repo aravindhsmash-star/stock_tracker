@@ -206,6 +206,8 @@ function fl(i){return parseFloat($(i).value)}
 function pk(x){return x&&x.exchange==="BSE"?"BSE:"+x.sym:x.sym}
 function exTag(x){return x&&x.exchange==="BSE"?'<span class="tag ex">BSE</span>':""}
 function isN(x){return typeof x==="number"&&!isNaN(x)}
+// Original message: drop empty lines and trailing spaces, keep the real line breaks
+function tidyRaw(x){var t=String(x==null?"":x).split(/\r?\n/).map(function(l){return l.replace(/\s+$/,"")}).filter(function(l){return l.trim()}).join("\n").trim();return t||null}
 function lv(s){s=String(s==null?"":s).trim();if(!s)return null;var n=parseFloat(s.replace(/[₹,\s]/g,""));return /^[₹\s\d.,]+$/.test(s)&&!isNaN(n)?n:s.slice(0,24)}
 function lvl(x){return x==null||x===""?"–":isN(x)?inr(x):esc(x)}
 // Entry can be one price (2000) or a range (1950-2000 / 1950 to 2000). entry = the single price or the middle of the range.
@@ -318,7 +320,7 @@ function renderCalls(){
   var d=document.createElement("div");d.className="card "+cls(st);d.setAttribute("data-k","c");d.setAttribute("data-id",c.id);
   d.innerHTML='<div class="top"><h2>'+esc(c.sym)+'<span class="tag '+c.side+'">'+c.side.toUpperCase()+'</span>'+exTag(c)+'</h2><span class="pill">'+plabel(c,st)+'</span></div>'+(c.name?'<div class="meta" style="margin:2px 0 0">'+esc(c.name)+'</div>':'')+(z?'<div class="zt">Buy zone: '+(z.d===0&&isR(c)?'within the entry range':Math.abs(z.d).toFixed(1)+'% '+(z.d<0?'below':'above')+(isR(c)?' the range':' entry'))+'</div>':'')+
   '<div class="grid"><div><span>Entry</span>'+eTxt(c)+'</div><div><span>Stop loss</span>'+lvl(c.sl)+'</div><div><span>Target</span>'+lvl(c.tp)+(c.tp2!=null&&c.tp2!==""?' – '+lvl(c.tp2):'')+'</div><div><span>Allocation</span>'+(c.alloc?inr(c.alloc):'–')+'</div></div>'+
-  vs+'<p class="meta">Call given '+fmt(c.date)+(holdInfo(c)?'<br>'+holdInfo(c):'')+(rv?'<br>'+rv:'')+(c.note?'<br>'+esc(c.note):'')+'</p>'+(c.raw?'<details class="raw" data-raw="'+esc(c.id)+'"'+(openRaw[c.id]?' open':'')+'><summary>Original message</summary><div class="rawt">'+esc(c.raw)+'</div></details>':(c.closed||c.canEdit===false?'':'<div class="rawn">No original message saved. <button class="lnk" data-a="edit" type="button">Add it</button></div>'))+
+  vs+'<p class="meta">Call given '+fmt(c.date)+(holdInfo(c)?'<br>'+holdInfo(c):'')+(rv?'<br>'+rv:'')+(c.note?'<br>'+esc(c.note):'')+'</p>'+(c.raw?'<details class="raw" data-raw="'+esc(c.id)+'"'+(openRaw[c.id]?' open':'')+'><summary>Original message</summary><div class="rawt">'+esc(tidyRaw(c.raw)||"")+'</div></details>':(c.closed||c.canEdit===false?'':'<div class="rawn">No original message saved. <button class="lnk" data-a="edit" type="button">Add it</button></div>'))+
   '<div class="mine">'+mt+'</div>'+ep+
   (isN(c.sl)&&isN(top)?'<div class="bar"><i style="left:'+pos+'%"></i></div><div class="bl"><span>Stop loss</span><span>'+(p==null?"No price yet":"Now "+inr(p))+'</span><span>Target</span></div>':'')+
   (c.closed?'':'<div class="row"><input type="number" inputmode="decimal" step="any" placeholder="Current price ₹" aria-label="Current price"><button class="btn" data-a="upd">Update</button></div>')+
@@ -387,7 +389,7 @@ function onList(e,kind){
    if(full){var ex=f("exchange")==="BSE"?"BSE":"NSE";if(sym!==it.sym||ex!==(it.exchange||"NSE"))it.name=null;
     it.sym=sym;it.exchange=ex;it.side=side;it.entry=en;it.entryLo=pe2.lo;it.entryHi=pe2.hi;
     var al=parseFloat(f("alloc")),mo=parseFloat(f("months")),dt=f("date"),nt=String(f("note")||"").trim();
-    it.alloc=isNaN(al)?null:al;it.months=isNaN(mo)?null:mo;if(dt&&!isNaN(Date.parse(dt)))it.date=new Date(dt).toISOString();it.note=nt||null;it.raw=String(f("raw")||"").trim()||null}
+    it.alloc=isNaN(al)?null:al;it.months=isNaN(mo)?null:mo;if(dt&&!isNaN(Date.parse(dt)))it.date=new Date(dt).toISOString();it.note=nt||null;it.raw=tidyRaw(f("raw"))}
    editing=null}
   else if(a==="reopen")it.sold=null;
   else if(a==="sell"){var sp=isNaN(v)?S.prices[pk(it)]:v;if(sp==null){inp.focus();return}it.sold=sp}
@@ -411,7 +413,7 @@ $("c-add").onclick=function(){
  var dx=curEx(),dt=dupText(sym,dx);
  if(dt&&dupOk!==sym+dx){dupOk=sym+dx;$("c-dup").textContent=dt;msg("c-err","This stock already has an open call. Tap Add anyway to add another, or edit the existing call instead.",true);$("c-add").textContent="Add anyway";return}
  var go=function(){msg("c-err","");
- var exch=$("c-ex").value;S.calls.unshift({canDelete:true,canEdit:!!(me&&me.owner),id:uid(),sym:sym,side:side,exchange:exch,name:pick&&pick.sym===sym&&pick.exchange===exch?pick.name:null,entry:en,entryLo:pe.lo,entryHi:pe.hi,sl:sl,tp:tp,tp2:tp2,alloc:isNaN(al)?null:al,months:isNaN(mo)?null:mo,date:new Date().toISOString(),closed:false,raw:($("q-text").value.trim()||null)});save();
+ var exch=$("c-ex").value;S.calls.unshift({canDelete:true,canEdit:!!(me&&me.owner),id:uid(),sym:sym,side:side,exchange:exch,name:pick&&pick.sym===sym&&pick.exchange===exch?pick.name:null,entry:en,entryLo:pe.lo,entryHi:pe.hi,sl:sl,tp:tp,tp2:tp2,alloc:isNaN(al)?null:al,months:isNaN(mo)?null:mo,date:new Date().toISOString(),closed:false,raw:tidyRaw($("q-text").value)});save();
  ["q-text","c-sym","c-entry","c-sl","c-tp","c-tp2","c-al","c-mo"].forEach(function(i){$(i).value=""});$("c-ex").value="NSE";pick=null;lkFail=false;$("c-sug").innerHTML="";$("c-pick").textContent="";$("c-dup").textContent="";dupOk=null;$("c-add").textContent="Add call";render();priceNow()};
  if(!(pick&&pick.sym===sym)){msg("c-err","Checking the stock list…");lookup(sym).then(function(){if((pick&&pick.sym===sym)||lkFail)go();else msg("c-err","Couldn't match "+sym+" to an NSE or BSE stock. Pick one from the list under the symbol.",true)})}else go()};
 
