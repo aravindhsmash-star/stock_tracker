@@ -148,6 +148,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 <label>Target 2 (₹ or text, optional)<input id="c-tp2"></label>
 <label>Suggested allocation (₹)<input id="c-al" type="number" inputmode="decimal" step="any"></label>
 <label>Holding (months)<input id="c-mo" type="number" inputmode="decimal" step="any"></label>
+<label>Call given on<input id="c-date" type="date"></label>
+<label>Price when given (₹)<input id="c-cmp" inputmode="decimal" placeholder="optional, e.g. CMP"></label>
 <button class="btn full" id="c-add">Add call</button>
 </div><div class="err" id="c-err"></div></details>
 <div class="chips" id="c-chips"></div>
@@ -207,6 +209,8 @@ function pk(x){return x&&x.exchange==="BSE"?"BSE:"+x.sym:x.sym}
 function exTag(x){return x&&x.exchange==="BSE"?'<span class="tag ex">BSE</span>':""}
 function isN(x){return typeof x==="number"&&!isNaN(x)}
 // Original message: drop empty lines and trailing spaces, keep the real line breaks
+function today(){var d=new Date();return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2)}
+function pnum(v){var x=parseFloat(String(v==null?"":v).replace(/[₹,\s]/g,""));return x>0?x:null}
 function tidyRaw(x){var t=String(x==null?"":x).split(/\r?\n/).map(function(l){return l.replace(/\s+$/,"")}).filter(function(l){return l.trim()}).join("\n").trim();return t||null}
 function lv(s){s=String(s==null?"":s).trim();if(!s)return null;var n=parseFloat(s.replace(/[₹,\s]/g,""));return /^[₹\s\d.,]+$/.test(s)&&!isNaN(n)?n:s.slice(0,24)}
 function lvl(x){return x==null||x===""?"–":isN(x)?inr(x):esc(x)}
@@ -315,12 +319,12 @@ function renderCalls(){
   var top=isN(c.tp2)?c.tp2:c.tp,pos=p==null||!isN(top)||!isN(c.sl)?50:Math.max(0,Math.min(100,(p-c.sl)/(top-c.sl)*100));
   var pc=p==null?0:eDiff(c,p),lg=(S.logs[pk(c)]||[]).slice(-4).map(function(x){var z=eDiff(c,x.p);return tm(x.t)+" "+(z>=0?"+":"")+z.toFixed(1)+"%"}).join(", "),vs=p==null?'<div class="vs meta">Waiting for the current price. Tap Check now.</div>':'<div class="vs">Now '+inr(p)+' vs entry '+eTxt(c)+': '+(isR(c)?(pc===0?'<b class="up">within the entry range</b>':'<b class="'+(pc>0?"up":"dn")+'">'+(pc>0?"+":"")+pc.toFixed(2)+'% '+(pc>0?'above':'below')+' the range</b>'):'<b class="'+(p>=c.entry?"up":"dn")+'">'+sgn(p-c.entry)+' ('+(pc>=0?"+":"")+pc.toFixed(2)+'%)</b>')+(lg?'<br><span class="meta">Hourly checks: '+lg+'</span>':'')+'</div>';
   var rv=(c.rev||[]).slice(-3).reverse().map(function(r){var ch=[["sl","SL"],["tp","T1"],["tp2","T2"]].filter(function(f){return r.o[f[0]]!==r.n[f[0]]}).map(function(f){return f[1]+" "+lvl(r.o[f[0]])+" → "+lvl(r.n[f[0]])});return "Revised "+new Date(r.t).toLocaleDateString("en-IN",{day:"numeric",month:"short"})+": "+ch.join(", ")}).join("<br>");
-  var ep=editing!==c.id||c.canEdit===false?'':('<div class="form ef" style="padding:8px 0 0"><label>Call type<select data-f="side"><option value="buy"'+(c.side!=="sell"?" selected":"")+'>Buy</option><option value="sell"'+(c.side==="sell"?" selected":"")+'>Sell</option></select></label><label>Exchange<select data-f="exchange"><option value="NSE"'+(c.exchange!=="BSE"?" selected":"")+'>NSE</option><option value="BSE"'+(c.exchange==="BSE"?" selected":"")+'>BSE</option></select></label><label>Stock symbol<input data-f="sym" autocapitalize="characters" value="'+esc(c.sym)+'"></label><label>Entry price (₹)<input data-f="entry" inputmode="decimal" placeholder="2000, or 1950-2000" value="'+esc(eRaw(c))+'"></label><label>Stop loss (₹ or text)<input data-f="sl" value="'+esc(c.sl==null?"":c.sl)+'"></label><label>Target 1 (₹ or text)<input data-f="tp" value="'+esc(c.tp==null?"":c.tp)+'"></label><label>Target 2 (₹ or text)<input data-f="tp2" value="'+esc(c.tp2==null?"":c.tp2)+'"></label><label>Allocation (₹)<input data-f="alloc" type="number" inputmode="decimal" step="any" value="'+(c.alloc==null?"":esc(c.alloc))+'"></label><label>Holding (months)<input data-f="months" type="number" inputmode="decimal" step="any" value="'+(c.months==null?"":esc(c.months))+'"></label><label>Call given on<input data-f="date" type="date" value="'+esc(String(c.date||"").slice(0,10))+'"></label><label class="full">Note<textarea data-f="note" rows="2">'+esc(c.note||"")+'</textarea></label><label class="full">Original message (as shared)<textarea data-f="raw" rows="4">'+esc(c.raw||"")+'</textarea></label><div class="acts full" style="margin:0"><button class="btn" data-a="saveedit">Save changes</button></div><div class="err full" data-e style="display:block;padding:0;color:var(--dn)"></div></div>');
+  var ep=editing!==c.id||c.canEdit===false?'':('<div class="form ef" style="padding:8px 0 0"><label>Call type<select data-f="side"><option value="buy"'+(c.side!=="sell"?" selected":"")+'>Buy</option><option value="sell"'+(c.side==="sell"?" selected":"")+'>Sell</option></select></label><label>Exchange<select data-f="exchange"><option value="NSE"'+(c.exchange!=="BSE"?" selected":"")+'>NSE</option><option value="BSE"'+(c.exchange==="BSE"?" selected":"")+'>BSE</option></select></label><label>Stock symbol<input data-f="sym" autocapitalize="characters" value="'+esc(c.sym)+'"></label><label>Entry price (₹)<input data-f="entry" inputmode="decimal" placeholder="2000, or 1950-2000" value="'+esc(eRaw(c))+'"></label><label>Stop loss (₹ or text)<input data-f="sl" value="'+esc(c.sl==null?"":c.sl)+'"></label><label>Target 1 (₹ or text)<input data-f="tp" value="'+esc(c.tp==null?"":c.tp)+'"></label><label>Target 2 (₹ or text)<input data-f="tp2" value="'+esc(c.tp2==null?"":c.tp2)+'"></label><label>Allocation (₹)<input data-f="alloc" type="number" inputmode="decimal" step="any" value="'+(c.alloc==null?"":esc(c.alloc))+'"></label><label>Holding (months)<input data-f="months" type="number" inputmode="decimal" step="any" value="'+(c.months==null?"":esc(c.months))+'"></label><label>Call given on<input data-f="date" type="date" value="'+esc(String(c.date||"").slice(0,10))+'"></label><label>Price when given (₹)<input data-f="cmp" inputmode="decimal" value="'+(isN(c.cmp)?c.cmp:"")+'"></label><label class="full">Note<textarea data-f="note" rows="2">'+esc(c.note||"")+'</textarea></label><label class="full">Original message (as shared)<textarea data-f="raw" rows="4">'+esc(c.raw||"")+'</textarea></label><div class="acts full" style="margin:0"><button class="btn" data-a="saveedit">Save changes</button></div><div class="err full" data-e style="display:block;padding:0;color:var(--dn)"></div></div>');
   var mt=mine.length?(open.length?"You hold "+q+" shares at avg "+inr(inv/q)+" ("+inr(inv)+")":"You bought and sold this call"):"Not taken yet";
   var d=document.createElement("div");d.className="card "+cls(st);d.setAttribute("data-k","c");d.setAttribute("data-id",c.id);
   d.innerHTML='<div class="top"><h2>'+esc(c.sym)+'<span class="tag '+c.side+'">'+c.side.toUpperCase()+'</span>'+exTag(c)+'</h2><span class="pill">'+plabel(c,st)+'</span></div>'+(c.name?'<div class="meta" style="margin:2px 0 0">'+esc(c.name)+'</div>':'')+(z?'<div class="zt">Buy zone: '+(z.d===0&&isR(c)?'within the entry range':Math.abs(z.d).toFixed(1)+'% '+(z.d<0?'below':'above')+(isR(c)?' the range':' entry'))+'</div>':'')+
   '<div class="grid"><div><span>Entry</span>'+eTxt(c)+'</div><div><span>Stop loss</span>'+lvl(c.sl)+'</div><div><span>Target</span>'+lvl(c.tp)+(c.tp2!=null&&c.tp2!==""?' – '+lvl(c.tp2):'')+'</div><div><span>Allocation</span>'+(c.alloc?inr(c.alloc):'–')+'</div></div>'+
-  vs+'<p class="meta">Call given '+fmt(c.date)+(holdInfo(c)?'<br>'+holdInfo(c):'')+(rv?'<br>'+rv:'')+(c.note?'<br>'+esc(c.note):'')+'</p>'+(c.raw?'<details class="raw" data-raw="'+esc(c.id)+'"'+(openRaw[c.id]?' open':'')+'><summary>Original message</summary><div class="rawt">'+esc(tidyRaw(c.raw)||"")+'</div></details>':(c.closed||c.canEdit===false?'':'<div class="rawn">No original message saved. <button class="lnk" data-a="edit" type="button">Add it</button></div>'))+
+  vs+'<p class="meta">Call given '+fmt(c.date)+(isN(c.cmp)?' at '+inr(c.cmp)+(p!=null?', now '+((p/c.cmp-1)*100>=0?'+':'')+((p/c.cmp-1)*100).toFixed(1)+'% since':''):'')+(holdInfo(c)?'<br>'+holdInfo(c):'')+(rv?'<br>'+rv:'')+(c.note?'<br>'+esc(c.note):'')+'</p>'+(c.raw?'<details class="raw" data-raw="'+esc(c.id)+'"'+(openRaw[c.id]?' open':'')+'><summary>Original message</summary><div class="rawt">'+esc(tidyRaw(c.raw)||"")+'</div></details>':(c.closed||c.canEdit===false?'':'<div class="rawn">No original message saved. <button class="lnk" data-a="edit" type="button">Add it</button></div>'))+
   '<div class="mine">'+mt+'</div>'+ep+
   (isN(c.sl)&&isN(top)?'<div class="bar"><i style="left:'+pos+'%"></i></div><div class="bl"><span>Stop loss</span><span>'+(p==null?"No price yet":"Now "+inr(p))+'</span><span>Target</span></div>':'')+
   (c.closed?'':'<div class="row"><input type="number" inputmode="decimal" step="any" placeholder="Current price ₹" aria-label="Current price"><button class="btn" data-a="upd">Update</button></div>')+
@@ -389,7 +393,7 @@ function onList(e,kind){
    if(full){var ex=f("exchange")==="BSE"?"BSE":"NSE";if(sym!==it.sym||ex!==(it.exchange||"NSE"))it.name=null;
     it.sym=sym;it.exchange=ex;it.side=side;it.entry=en;it.entryLo=pe2.lo;it.entryHi=pe2.hi;
     var al=parseFloat(f("alloc")),mo=parseFloat(f("months")),dt=f("date"),nt=String(f("note")||"").trim();
-    it.alloc=isNaN(al)?null:al;it.months=isNaN(mo)?null:mo;if(dt&&!isNaN(Date.parse(dt)))it.date=new Date(dt).toISOString();it.note=nt||null;it.raw=tidyRaw(f("raw"))}
+    it.alloc=isNaN(al)?null:al;it.months=isNaN(mo)?null:mo;if(dt&&!isNaN(Date.parse(dt)))it.date=new Date(dt).toISOString();it.cmp=pnum(f("cmp"));it.note=nt||null;it.raw=tidyRaw(f("raw"))}
    editing=null}
   else if(a==="reopen")it.sold=null;
   else if(a==="sell"){var sp=isNaN(v)?S.prices[pk(it)]:v;if(sp==null){inp.focus();return}it.sold=sp}
@@ -413,8 +417,8 @@ $("c-add").onclick=function(){
  var dx=curEx(),dt=dupText(sym,dx);
  if(dt&&dupOk!==sym+dx){dupOk=sym+dx;$("c-dup").textContent=dt;msg("c-err","This stock already has an open call. Tap Add anyway to add another, or edit the existing call instead.",true);$("c-add").textContent="Add anyway";return}
  var go=function(){msg("c-err","");
- var exch=$("c-ex").value;S.calls.unshift({canDelete:true,canEdit:!!(me&&me.owner),id:uid(),sym:sym,side:side,exchange:exch,name:pick&&pick.sym===sym&&pick.exchange===exch?pick.name:null,entry:en,entryLo:pe.lo,entryHi:pe.hi,sl:sl,tp:tp,tp2:tp2,alloc:isNaN(al)?null:al,months:isNaN(mo)?null:mo,date:new Date().toISOString(),closed:false,raw:tidyRaw($("q-text").value)});save();
- ["q-text","c-sym","c-entry","c-sl","c-tp","c-tp2","c-al","c-mo"].forEach(function(i){$(i).value=""});$("c-ex").value="NSE";pick=null;lkFail=false;$("c-sug").innerHTML="";$("c-pick").textContent="";$("c-dup").textContent="";dupOk=null;$("c-add").textContent="Add call";render();priceNow()};
+ var exch=$("c-ex").value;S.calls.unshift({canDelete:true,canEdit:!!(me&&me.owner),id:uid(),sym:sym,side:side,exchange:exch,name:pick&&pick.sym===sym&&pick.exchange===exch?pick.name:null,entry:en,entryLo:pe.lo,entryHi:pe.hi,sl:sl,tp:tp,tp2:tp2,alloc:isNaN(al)?null:al,months:isNaN(mo)?null:mo,date:new Date($("c-date").value||today()).toISOString(),cmp:pnum($("c-cmp").value)||(($("c-date").value||today())===today()&&isN(S.prices[pk({sym:sym,exchange:$("c-ex").value})])?S.prices[pk({sym:sym,exchange:$("c-ex").value})]:null),closed:false,raw:tidyRaw($("q-text").value)});save();
+ ["q-text","c-sym","c-entry","c-sl","c-tp","c-tp2","c-al","c-mo","c-cmp"].forEach(function(i){$(i).value=""});$("c-date").value=today();$("c-ex").value="NSE";pick=null;lkFail=false;$("c-sug").innerHTML="";$("c-pick").textContent="";$("c-dup").textContent="";dupOk=null;$("c-add").textContent="Add call";render();priceNow()};
  if(!(pick&&pick.sym===sym)){msg("c-err","Checking the stock list…");lookup(sym).then(function(){if((pick&&pick.sym===sym)||lkFail)go();else msg("c-err","Couldn't match "+sym+" to an NSE or BSE stock. Pick one from the list under the symbol.",true)})}else go()};
 
 $("b-add").onclick=function(){
@@ -433,7 +437,7 @@ function parseCall(raw){
  var lines=[];t.split(/\r?\n/).forEach(function(l){l.split(/[,;]\s+(?=[A-Za-z])/).forEach(function(s){s=s.replace(/\s+/g," ").trim();if(s)lines.push(s)})});
  var NUM="(\\d[\\d,]*(?:\\.\\d+)?)",RNG=NUM+"(?:\\s*(?:-|to|/)\\s*"+NUM+")?";
  function n(x){return x==null||x===""?NaN:parseFloat(String(x).replace(/,/g,""))}
- var R={side:null,exchange:null,sym:null,name:null,entry:null,entryLo:null,entryHi:null,sl:null,tp:null,tp2:null,alloc:null,months:null,found:[]};
+ var R={side:null,exchange:null,sym:null,name:null,entry:null,entryLo:null,entryHi:null,sl:null,tp:null,tp2:null,alloc:null,months:null,cmp:null,date:null,found:[]};
  var SLRE=/\b(?:s\s*\/\s*l|sl|stop\s*-?\s*loss|stoploss|stop)\b/i,
      TGRE=/\b(?:targets?|tgts?|tgt|tp\d?|t\d)\b/i,
      ALRE=/\b(?:alloc(?:ation)?|investment|invest|amount|capital|position\s*size|qty|quantity)\b/i,
@@ -462,6 +466,15 @@ function parseCall(raw){
  for(i=0;i<lines.length;i++){var hm=lines[i].match(new RegExp("(?:"+HDRE.source.slice(2,-2)+")[^\\d\\n]{0,10}"+NUM+"(?:\\s*-\\s*"+NUM+")?\\s*(days?|d|weeks?|wks?|w|months?|mths?|mos?|m|years?|yrs?|y)\\b","i"));
   if(hm){var mv=n(hm[1]),uu=hm[3].toLowerCase()[0];R.months=Math.round(mv*(uu==="d"?1/30.44:uu==="w"?1/4.35:uu==="y"?12:1)*10)/10;break}}
  if(R.months==null){var tm=t.match(/\b(short|medium|mid|long)[\s-]*term\b/i);if(tm)R.months=/short/i.test(tm[1])?3:/long/i.test(tm[1])?12:6}
+ // --- price when the call was given (CMP / LTP / current price)
+ for(i=0;i<lines.length;i++){var cpm=lines[i].match(new RegExp("\\b(?:cmp|ltp|current\\s*(?:market\\s*)?price|market\\s*price|price\\s*now|trading\\s*at)\\b[^\\d\\n]{0,8}"+NUM,"i"));if(cpm){R.cmp=n(cpm[1]);break}}
+ // --- date of the call: 04-12-2026, 4/12/26, 4 Dec 2026, Dec 4 2026
+ var MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+ function iso(y,m,d){y=+y;if(y<100)y+=2000;m=+m;d=+d;if(!(m>=1&&m<=12&&d>=1&&d<=31&&y>=2000&&y<=2100))return null;return y+"-"+("0"+m).slice(-2)+"-"+("0"+d).slice(-2)}
+ var dm=t.match(/\b(\d{1,2})[\-\/.](\d{1,2})[\-\/.](\d{2,4})\b/)||null;
+ if(dm)R.date=iso(dm[3],dm[2],dm[1]);
+ if(!R.date){dm=t.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?\s+(\d{2,4})\b/i);if(dm)R.date=iso(dm[3],MON[dm[2].toLowerCase()],dm[1])}
+ if(!R.date){dm=t.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s+(\d{4})\b/i);if(dm)R.date=iso(dm[3],MON[dm[1].toLowerCase()],dm[2])}
  // --- entry (single price or range), best label first; skip stop-loss/target/allocation/holding lines
  var NUMS="(?:\\s*(?:[:=\\-]|of|is|at|@|below|above|and|&|/|,|to)?\\s*\\d[\\d,]*(?:\\.\\d+)?)+";
  function head(l){[SLRE,TGRE,ALRE,HDRE].forEach(function(re){l=l.replace(new RegExp(re.source+"(?:\\s*\\d)?[^\\d\\n]{0,12}?"+NUMS+"(?:\\s*(?:k|l|lakhs?|lacs?|cr|days?|weeks?|months?|years?|%))?","gi")," ")});l=l.replace(new RegExp(SLRE.source+"[^\\n]*$","i"),"").replace(new RegExp(TGRE.source+"[^\\n]*$","i"),"");return l.replace(/\s+/g," ").trim()}
@@ -500,7 +513,7 @@ $("q-parse").onclick=function(){
  $("c-sym").value=stock;pick=null;lkFail=false;$("c-pick").textContent="";$("c-sug").innerHTML="";
  $("c-entry").value=r.entry==null?"":(r.entryLo!=null?r.entryLo+"-"+r.entryHi:r.entry);
  $("c-sl").value=r.sl==null?"":r.sl;$("c-tp").value=r.tp==null?"":r.tp;$("c-tp2").value=r.tp2==null?"":r.tp2;
- $("c-al").value=r.alloc==null?"":r.alloc;$("c-mo").value=r.months==null?"":r.months;
+ $("c-al").value=r.alloc==null?"":r.alloc;$("c-mo").value=r.months==null?"":r.months;$("c-date").value=r.date||today();$("c-cmp").value=r.cmp==null?"":r.cmp;
  var miss=[];if(!stock)miss.push("stock");if(r.entry==null)miss.push("entry price");if(r.sl==null)miss.push("stop loss");if(r.tp==null)miss.push("target");
  var note=function(){var t=miss.length?"Couldn't find: "+miss.join(", ")+". Fill "+(miss.length>1?"them":"it")+" in below.":"Read everything. Check the values, then tap "+$("c-add").textContent+".";
   if(r.alloc&&r.entry)t+=" Suggested quantity: "+Math.floor(r.alloc/r.entry)+" shares.";return t};
@@ -515,7 +528,7 @@ $("notif").onclick=function(){try{if(!window.Notification){return}Notification.r
 $("c-sym").addEventListener("input",function(){showDup();pick=null;lkFail=false;$("c-pick").textContent="";clearTimeout(lkT);var v=this.value.trim();if(v.length<2){$("c-sug").innerHTML="";return}lkT=setTimeout(function(){lookup(v)},350)});
 $("c-sug").addEventListener("click",function(e){var b=e.target.closest(".sug");if(!b)return;pick={sym:b.getAttribute("data-s"),name:b.getAttribute("data-n"),exchange:b.getAttribute("data-x")};$("c-sym").value=pick.sym;$("c-ex").value=pick.exchange;$("c-sug").innerHTML="";$("c-pick").textContent="✓ "+pick.name+" ("+pick.exchange+":"+pick.sym+")"});
 $("live-now").onclick=check;
-$("b-date").value=new Date().toISOString().slice(0,10);
+$("b-date").value=today();$("c-date").value=today();
 $("c-sug").addEventListener("click",function(){setTimeout(showDup,0)});$("q-parse").addEventListener("click",function(){setTimeout(showDup,0)});if($("c-ex"))$("c-ex").addEventListener("change",showDup);
 // login / sign-up
 var signup=false;

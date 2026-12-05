@@ -87,6 +87,7 @@ function cleanCall(id, d) {
     entry: d.entry, entryLo: lo, entryHi: hi,
     sl: cleanLevel(d.sl), tp: cleanLevel(d.tp), tp2: cleanLevel(d.tp2),
     alloc: isN(d.alloc) ? d.alloc : null,
+    cmp: isN(d.cmp) && d.cmp > 0 ? d.cmp : null,
     months: isN(d.months) ? d.months : null,
     date: isNaN(Date.parse(d.date)) ? new Date().toISOString() : new Date(d.date).toISOString(),
     closed: !!d.closed,
