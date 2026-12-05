@@ -97,6 +97,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .sug span{color:var(--mute);font-size:12px;text-align:right}
 .sug.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
 .sug-n{font-size:13px;color:var(--dn)}
+.dupn{font-size:13px;color:var(--dn);font-weight:600}.dupn:empty{display:none}
 .pickd{font-size:13px;color:var(--up)}.pickd:empty{display:none}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .chip{font:inherit;font-size:13px;font-weight:600;color:var(--mute);background:var(--surf);border:1px solid var(--line);border-radius:99px;padding:6px 12px;cursor:pointer}
@@ -134,7 +135,7 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 <button class="btn full" id="q-parse">Read call</button>
 <label>Call type<select id="c-side"><option value="buy">Buy</option><option value="sell">Sell</option></select></label>
 <label>Stock symbol<input id="c-sym" autocapitalize="characters" autocomplete="off" placeholder="Type to search"></label>
-<div class="full sugbox" id="c-sug"></div><div class="full pickd" id="c-pick"></div>
+<div class="full sugbox" id="c-sug"></div><div class="full pickd" id="c-pick"></div><div class="full dupn" id="c-dup" aria-live="polite"></div>
 <label>Exchange<select id="c-ex"><option value="NSE">NSE</option><option value="BSE">BSE</option></select></label>
 <label>Entry price (₹)<input id="c-entry" type="number" inputmode="decimal" step="any"></label>
 <label>Stop loss (₹ or text)<input id="c-sl" placeholder="1600, or None"></label>
@@ -276,6 +277,12 @@ function lookup(q){q=(q||"").trim().toUpperCase();var pk=$("c-pick");
   drawSug(list,q)
  }).catch(function(){lkFail=true;pk.textContent="Couldn't reach the stock list. The symbol will be saved as typed."})}
 
+var dupOk=null;
+function curEx(){var e=document.getElementById("c-ex");return e?e.value:"NSE"}
+function dupsOf(sym,ex){return S.calls.filter(function(c){return !c.closed&&c.sym===sym&&(c.exchange||"NSE")===ex})}
+function dupText(sym,ex){var d=dupsOf(sym,ex);if(!d.length)return"";
+ return "⚠ "+sym+(ex==="BSE"?" (BSE)":"")+" already has "+(d.length>1?d.length+" open calls":"an open call")+": "+d.map(function(c){return c.side.toUpperCase()+" at "+inr(c.entry)+", SL "+lvl(c.sl).replace(/<[^>]*>/g,"")+", given "+fmt(c.date)}).join("; ")}
+function showDup(){var sym=$("c-sym").value.trim().toUpperCase();$("c-dup").textContent=sym?dupText(sym,curEx()):"";if(dupOk&&dupOk!==sym+curEx()){dupOk=null;$("c-add").textContent="Add call"}}
 function msg(id,t,bad){var e=$(id);e.style.display=t?"block":"none";e.style.color=bad?"var(--dn)":"var(--mute)";e.textContent=t}
 
 function zone(c){var p=S.prices[pk(c)];if(c.side!=="buy"||c.closed||p==null||cst(c,p)!=="open")return null;var d=(p/c.entry-1)*100;return Math.abs(d)<=zr?{d:d}:null}
@@ -385,9 +392,11 @@ $("c-add").onclick=function(){
  else if((isN(tp)&&!(d*(tp-en)>0))||(isN(sl)&&!(d*(en-sl)>0)))m=side==="buy"?"For a buy call, stop loss must be below entry and target above it.":"For a sell call, stop loss must be above entry and target below it.";
  else if(isN(tp)&&isN(tp2)&&!(d*(tp2-tp)>0))m="Target 2 must be beyond target 1.";
  msg("c-err",m,true);if(m)return;
+ var dx=curEx(),dt=dupText(sym,dx);
+ if(dt&&dupOk!==sym+dx){dupOk=sym+dx;$("c-dup").textContent=dt;msg("c-err","This stock already has an open call. Tap Add anyway to add another, or edit the existing call instead.",true);$("c-add").textContent="Add anyway";return}
  var go=function(){msg("c-err","");
  var exch=$("c-ex").value;S.calls.unshift({canDelete:true,id:uid(),sym:sym,side:side,exchange:exch,name:pick&&pick.sym===sym&&pick.exchange===exch?pick.name:null,entry:en,sl:sl,tp:tp,tp2:tp2,alloc:isNaN(al)?null:al,months:isNaN(mo)?null:mo,date:new Date().toISOString(),closed:false});save();
- ["q-text","c-sym","c-entry","c-sl","c-tp","c-tp2","c-al","c-mo"].forEach(function(i){$(i).value=""});$("c-ex").value="NSE";pick=null;lkFail=false;$("c-sug").innerHTML="";$("c-pick").textContent="";render();priceNow()};
+ ["q-text","c-sym","c-entry","c-sl","c-tp","c-tp2","c-al","c-mo"].forEach(function(i){$(i).value=""});$("c-ex").value="NSE";pick=null;lkFail=false;$("c-sug").innerHTML="";$("c-pick").textContent="";$("c-dup").textContent="";dupOk=null;$("c-add").textContent="Add call";render();priceNow()};
  if(!(pick&&pick.sym===sym)){msg("c-err","Checking the stock list…");lookup(sym).then(function(){if((pick&&pick.sym===sym)||lkFail)go();else msg("c-err","Couldn't match "+sym+" to an NSE or BSE stock. Pick one from the list under the symbol.",true)})}else go()};
 
 $("b-add").onclick=function(){
@@ -415,10 +424,11 @@ $("q-parse").onclick=function(){
  msg("c-err",miss.length?"Couldn't find: "+miss.join(", ")+". Fill it in below.":"Check the values, then tap Add call."+(!isNaN(al)&&buy>0?" Suggested quantity: "+Math.floor(al/buy)+" shares.":""),!!miss.length)};
 
 $("notif").onclick=function(){try{if(!window.Notification){return}Notification.requestPermission().then(function(p){$("notif").textContent=p==="granted"?"Browser alerts on":"Alerts blocked in browser settings"})}catch(e){}};
-$("c-sym").addEventListener("input",function(){pick=null;lkFail=false;$("c-pick").textContent="";clearTimeout(lkT);var v=this.value.trim();if(v.length<2){$("c-sug").innerHTML="";return}lkT=setTimeout(function(){lookup(v)},350)});
+$("c-sym").addEventListener("input",function(){showDup();pick=null;lkFail=false;$("c-pick").textContent="";clearTimeout(lkT);var v=this.value.trim();if(v.length<2){$("c-sug").innerHTML="";return}lkT=setTimeout(function(){lookup(v)},350)});
 $("c-sug").addEventListener("click",function(e){var b=e.target.closest(".sug");if(!b)return;pick={sym:b.getAttribute("data-s"),name:b.getAttribute("data-n"),exchange:b.getAttribute("data-x")};$("c-sym").value=pick.sym;$("c-ex").value=pick.exchange;$("c-sug").innerHTML="";$("c-pick").textContent="✓ "+pick.name+" ("+pick.exchange+":"+pick.sym+")"});
 $("live-now").onclick=check;
 $("b-date").value=new Date().toISOString().slice(0,10);
+$("c-sug").addEventListener("click",function(){setTimeout(showDup,0)});$("q-parse").addEventListener("click",function(){setTimeout(showDup,0)});if($("c-ex"))$("c-ex").addEventListener("change",showDup);
 // login / sign-up
 var signup=false;
 $("lg-switch").onclick=function(){signup=!signup;document.querySelectorAll(".su").forEach(function(x){x.hidden=!signup});
