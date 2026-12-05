@@ -97,6 +97,11 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .sug span{color:var(--mute);font-size:12px;text-align:right}
 .sug.on{border-color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
 .sug-n{font-size:13px;color:var(--dn)}
+.raw{margin:4px 0 8px;border:1px dashed var(--line);border-radius:8px;background:var(--bg)}
+.raw summary{padding:6px 10px;font-size:12px;font-weight:600;color:var(--mute)}
+.rawn{font-size:12px;color:var(--mute);margin:0 0 8px}
+.lnk{background:none;border:0;padding:0;font:inherit;color:var(--acc);text-decoration:underline;cursor:pointer}
+.rawt{white-space:pre-wrap;overflow-wrap:anywhere;padding:0 10px 10px;font-size:13px;line-height:1.5}
 .dupn{font-size:13px;color:var(--dn);font-weight:600}.dupn:empty{display:none}
 .pickd{font-size:13px;color:var(--up)}.pickd:empty{display:none}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
@@ -277,7 +282,7 @@ function lookup(q){q=(q||"").trim().toUpperCase();var pk=$("c-pick");
   drawSug(list,q)
  }).catch(function(){lkFail=true;pk.textContent="Couldn't reach the stock list. The symbol will be saved as typed."})}
 
-var dupOk=null;
+var dupOk=null,openRaw={};
 function curEx(){var e=document.getElementById("c-ex");return e?e.value:"NSE"}
 function dupsOf(sym,ex){return S.calls.filter(function(c){return !c.closed&&c.sym===sym&&(c.exchange||"NSE")===ex})}
 function dupText(sym,ex){var d=dupsOf(sym,ex);if(!d.length)return"";
@@ -299,12 +304,12 @@ function renderCalls(){
   var pc=p==null?0:(p/c.entry-1)*100,lg=(S.logs[pk(c)]||[]).slice(-4).map(function(x){var z=(x.p/c.entry-1)*100;return tm(x.t)+" "+(z>=0?"+":"")+z.toFixed(1)+"%"}).join(", "),vs=p==null?'<div class="vs meta">Waiting for the current price. Tap Check now.</div>':'<div class="vs">Now '+inr(p)+' vs entry '+inr(c.entry)+': <b class="'+(p>=c.entry?"up":"dn")+'">'+sgn(p-c.entry)+' ('+(pc>=0?"+":"")+pc.toFixed(2)+'%)</b>'+(lg?'<br><span class="meta">Hourly checks: '+lg+'</span>':'')+'</div>';
   var rv=(c.rev||[]).slice(-3).reverse().map(function(r){var ch=[["sl","SL"],["tp","T1"],["tp2","T2"]].filter(function(f){return r.o[f[0]]!==r.n[f[0]]}).map(function(f){return f[1]+" "+lvl(r.o[f[0]])+" → "+lvl(r.n[f[0]])});return "Revised "+new Date(r.t).toLocaleDateString("en-IN",{day:"numeric",month:"short"})+": "+ch.join(", ")}).join("<br>");
   var ep=editing!==c.id?'':(c.canDelete===false?'<div class="form" style="padding:8px 0 0"><label>Stop loss (₹)<input data-f="sl" placeholder="number or text" value="'+esc(c.sl==null?"":c.sl)+'"></label><label>Target 1 (₹)<input data-f="tp" placeholder="number or text" value="'+esc(c.tp==null?"":c.tp)+'"></label><label>Target 2 (₹)<input data-f="tp2" placeholder="number or text" value="'+esc(c.tp2==null?"":c.tp2)+'"></label><div class="acts" style="margin:0;align-self:end"><button class="btn" data-a="saveedit">Save levels</button></div><div class="err full" data-e style="display:block;padding:0;color:var(--dn)"></div></div>'
-   :'<div class="form ef" style="padding:8px 0 0"><label>Call type<select data-f="side"><option value="buy"'+(c.side!=="sell"?" selected":"")+'>Buy</option><option value="sell"'+(c.side==="sell"?" selected":"")+'>Sell</option></select></label><label>Exchange<select data-f="exchange"><option value="NSE"'+(c.exchange!=="BSE"?" selected":"")+'>NSE</option><option value="BSE"'+(c.exchange==="BSE"?" selected":"")+'>BSE</option></select></label><label>Stock symbol<input data-f="sym" autocapitalize="characters" value="'+esc(c.sym)+'"></label><label>Entry price (₹)<input data-f="entry" type="number" inputmode="decimal" step="any" value="'+esc(c.entry)+'"></label><label>Stop loss (₹ or text)<input data-f="sl" value="'+esc(c.sl==null?"":c.sl)+'"></label><label>Target 1 (₹ or text)<input data-f="tp" value="'+esc(c.tp==null?"":c.tp)+'"></label><label>Target 2 (₹ or text)<input data-f="tp2" value="'+esc(c.tp2==null?"":c.tp2)+'"></label><label>Allocation (₹)<input data-f="alloc" type="number" inputmode="decimal" step="any" value="'+(c.alloc==null?"":esc(c.alloc))+'"></label><label>Holding (months)<input data-f="months" type="number" inputmode="decimal" step="any" value="'+(c.months==null?"":esc(c.months))+'"></label><label>Call given on<input data-f="date" type="date" value="'+esc(String(c.date||"").slice(0,10))+'"></label><label class="full">Note<textarea data-f="note" rows="2">'+esc(c.note||"")+'</textarea></label><div class="acts full" style="margin:0"><button class="btn" data-a="saveedit">Save changes</button></div><div class="err full" data-e style="display:block;padding:0;color:var(--dn)"></div></div>');
+   :'<div class="form ef" style="padding:8px 0 0"><label>Call type<select data-f="side"><option value="buy"'+(c.side!=="sell"?" selected":"")+'>Buy</option><option value="sell"'+(c.side==="sell"?" selected":"")+'>Sell</option></select></label><label>Exchange<select data-f="exchange"><option value="NSE"'+(c.exchange!=="BSE"?" selected":"")+'>NSE</option><option value="BSE"'+(c.exchange==="BSE"?" selected":"")+'>BSE</option></select></label><label>Stock symbol<input data-f="sym" autocapitalize="characters" value="'+esc(c.sym)+'"></label><label>Entry price (₹)<input data-f="entry" type="number" inputmode="decimal" step="any" value="'+esc(c.entry)+'"></label><label>Stop loss (₹ or text)<input data-f="sl" value="'+esc(c.sl==null?"":c.sl)+'"></label><label>Target 1 (₹ or text)<input data-f="tp" value="'+esc(c.tp==null?"":c.tp)+'"></label><label>Target 2 (₹ or text)<input data-f="tp2" value="'+esc(c.tp2==null?"":c.tp2)+'"></label><label>Allocation (₹)<input data-f="alloc" type="number" inputmode="decimal" step="any" value="'+(c.alloc==null?"":esc(c.alloc))+'"></label><label>Holding (months)<input data-f="months" type="number" inputmode="decimal" step="any" value="'+(c.months==null?"":esc(c.months))+'"></label><label>Call given on<input data-f="date" type="date" value="'+esc(String(c.date||"").slice(0,10))+'"></label><label class="full">Note<textarea data-f="note" rows="2">'+esc(c.note||"")+'</textarea></label><label class="full">Original message (as shared)<textarea data-f="raw" rows="4">'+esc(c.raw||"")+'</textarea></label><div class="acts full" style="margin:0"><button class="btn" data-a="saveedit">Save changes</button></div><div class="err full" data-e style="display:block;padding:0;color:var(--dn)"></div></div>');
   var mt=mine.length?(open.length?"You hold "+q+" shares at avg "+inr(inv/q)+" ("+inr(inv)+")":"You bought and sold this call"):"Not taken yet";
   var d=document.createElement("div");d.className="card "+cls(st);d.setAttribute("data-k","c");d.setAttribute("data-id",c.id);
   d.innerHTML='<div class="top"><h2>'+esc(c.sym)+'<span class="tag '+c.side+'">'+c.side.toUpperCase()+'</span>'+exTag(c)+'</h2><span class="pill">'+plabel(c,st)+'</span></div>'+(c.name?'<div class="meta" style="margin:2px 0 0">'+esc(c.name)+'</div>':'')+(z?'<div class="zt">Buy zone: '+Math.abs(z.d).toFixed(1)+'% '+(z.d<0?'below':'above')+' entry</div>':'')+
   '<div class="grid"><div><span>Entry</span>'+inr(c.entry)+'</div><div><span>Stop loss</span>'+lvl(c.sl)+'</div><div><span>Target</span>'+lvl(c.tp)+(c.tp2!=null&&c.tp2!==""?' – '+lvl(c.tp2):'')+'</div><div><span>Allocation</span>'+(c.alloc?inr(c.alloc):'–')+'</div></div>'+
-  vs+'<p class="meta">Call given '+fmt(c.date)+(holdInfo(c)?'<br>'+holdInfo(c):'')+(rv?'<br>'+rv:'')+(c.note?'<br>'+esc(c.note):'')+'</p>'+
+  vs+'<p class="meta">Call given '+fmt(c.date)+(holdInfo(c)?'<br>'+holdInfo(c):'')+(rv?'<br>'+rv:'')+(c.note?'<br>'+esc(c.note):'')+'</p>'+(c.raw?'<details class="raw" data-raw="'+esc(c.id)+'"'+(openRaw[c.id]?' open':'')+'><summary>Original message</summary><div class="rawt">'+esc(c.raw)+'</div></details>':(c.closed||c.canDelete===false?'':'<div class="rawn">No original message saved. <button class="lnk" data-a="edit" type="button">Add it</button></div>'))+
   '<div class="mine">'+mt+'</div>'+ep+
   (isN(c.sl)&&isN(top)?'<div class="bar"><i style="left:'+pos+'%"></i></div><div class="bl"><span>Stop loss</span><span>'+(p==null?"No price yet":"Now "+inr(p))+'</span><span>Target</span></div>':'')+
   (c.closed?'':'<div class="row"><input type="number" inputmode="decimal" step="any" placeholder="Current price ₹" aria-label="Current price"><button class="btn" data-a="upd">Update</button></div>')+
@@ -372,13 +377,14 @@ function onList(e,kind){
    if(full){var ex=f("exchange")==="BSE"?"BSE":"NSE";if(sym!==it.sym||ex!==(it.exchange||"NSE"))it.name=null;
     it.sym=sym;it.exchange=ex;it.side=side;it.entry=en;
     var al=parseFloat(f("alloc")),mo=parseFloat(f("months")),dt=f("date"),nt=String(f("note")||"").trim();
-    it.alloc=isNaN(al)?null:al;it.months=isNaN(mo)?null:mo;if(dt&&!isNaN(Date.parse(dt)))it.date=new Date(dt).toISOString();it.note=nt||null}
+    it.alloc=isNaN(al)?null:al;it.months=isNaN(mo)?null:mo;if(dt&&!isNaN(Date.parse(dt)))it.date=new Date(dt).toISOString();it.note=nt||null;it.raw=String(f("raw")||"").trim()||null}
    editing=null}
   else if(a==="reopen")it.sold=null;
   else if(a==="sell"){var sp=isNaN(v)?S.prices[pk(it)]:v;if(sp==null){inp.focus();return}it.sold=sp}
   else if(a==="bought"){showTab("buys");$("b-call").value=it.id;fillFromCall();$("b-det").open=true;window.scrollTo(0,0);return}}
- save();render()}
+ save();render();if(a==="edit"&&e.target.classList.contains("lnk")){var t=document.querySelector('.card[data-id="'+id+'"] [data-f="raw"]');if(t)t.focus()}}
 $("c-list").addEventListener("click",function(e){onList(e,"c")});
+$("c-list").addEventListener("toggle",function(e){var t=e.target;if(t&&t.getAttribute&&t.getAttribute("data-raw"))openRaw[t.getAttribute("data-raw")]=t.open},true);
 $("b-list").addEventListener("click",function(e){onList(e,"b")});
 
 function fillFromCall(){var id=$("b-call").value,c=S.calls.filter(function(x){return x.id===id})[0];if(!c)return;
@@ -395,7 +401,7 @@ $("c-add").onclick=function(){
  var dx=curEx(),dt=dupText(sym,dx);
  if(dt&&dupOk!==sym+dx){dupOk=sym+dx;$("c-dup").textContent=dt;msg("c-err","This stock already has an open call. Tap Add anyway to add another, or edit the existing call instead.",true);$("c-add").textContent="Add anyway";return}
  var go=function(){msg("c-err","");
- var exch=$("c-ex").value;S.calls.unshift({canDelete:true,id:uid(),sym:sym,side:side,exchange:exch,name:pick&&pick.sym===sym&&pick.exchange===exch?pick.name:null,entry:en,sl:sl,tp:tp,tp2:tp2,alloc:isNaN(al)?null:al,months:isNaN(mo)?null:mo,date:new Date().toISOString(),closed:false});save();
+ var exch=$("c-ex").value;S.calls.unshift({canDelete:true,id:uid(),sym:sym,side:side,exchange:exch,name:pick&&pick.sym===sym&&pick.exchange===exch?pick.name:null,entry:en,sl:sl,tp:tp,tp2:tp2,alloc:isNaN(al)?null:al,months:isNaN(mo)?null:mo,date:new Date().toISOString(),closed:false,raw:($("q-text").value.trim()||null)});save();
  ["q-text","c-sym","c-entry","c-sl","c-tp","c-tp2","c-al","c-mo"].forEach(function(i){$(i).value=""});$("c-ex").value="NSE";pick=null;lkFail=false;$("c-sug").innerHTML="";$("c-pick").textContent="";$("c-dup").textContent="";dupOk=null;$("c-add").textContent="Add call";render();priceNow()};
  if(!(pick&&pick.sym===sym)){msg("c-err","Checking the stock list…");lookup(sym).then(function(){if((pick&&pick.sym===sym)||lkFail)go();else msg("c-err","Couldn't match "+sym+" to an NSE or BSE stock. Pick one from the list under the symbol.",true)})}else go()};
 

@@ -76,6 +76,7 @@ function cleanCall(id, d) {
     date: isNaN(Date.parse(d.date)) ? new Date().toISOString() : new Date(d.date).toISOString(),
     closed: !!d.closed,
     note: d.note ? String(d.note).slice(0, 500) : null,
+    raw: d.raw ? String(d.raw).slice(0, 4000) : null,
     ...(rev ? { rev } : {}),
   };
 }
