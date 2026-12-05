@@ -1,6 +1,7 @@
 'use strict';
 // Prices and stock search from Yahoo Finance (free, unofficial, ~15 min delayed for NSE).
 
+const { yahooTicker } = require('./logic');
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 const TIMEOUT_MS = 10000;
 
@@ -14,11 +15,9 @@ async function getJson(url) {
   } finally { clearTimeout(t); }
 }
 
-// NSE symbol -> Yahoo ticker (RELIANCE -> RELIANCE.NS)
-function yahooTicker(sym) { return sym + '.NS'; }
-
-async function fetchPrice(sym) {
-  const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(yahooTicker(sym)) + '?interval=1d&range=5d';
+// key: 'RELIANCE' (NSE) or 'BSE:RELIANCE' (BSE)
+async function fetchPrice(key) {
+  const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(yahooTicker(key)) + '?interval=1d&range=5d';
   const j = await getJson(url);
   const res = j && j.chart && j.chart.result && j.chart.result[0];
   const p = res && res.meta && res.meta.regularMarketPrice;
@@ -45,16 +44,16 @@ async function fetchPrices(syms, concurrency = 5) {
   return { prices, missing };
 }
 
-// Search NSE equities/ETFs by symbol or company name
+// Search NSE and BSE equities/ETFs by symbol or company name
 async function searchStocks(q) {
   const url = 'https://query2.finance.yahoo.com/v1/finance/search?q=' + encodeURIComponent(q) + '&quotesCount=15&newsCount=0&listsCount=0';
   const j = await getJson(url);
   const seen = new Set();
   return ((j && j.quotes) || [])
-    .filter((x) => x && typeof x.symbol === 'string' && x.symbol.endsWith('.NS'))
-    .map((x) => ({ sym: x.symbol.slice(0, -3).toUpperCase(), name: x.longname || x.shortname || '' }))
-    .filter((x) => x.name && !seen.has(x.sym) && seen.add(x.sym))
-    .slice(0, 8);
+    .filter((x) => x && typeof x.symbol === 'string' && /\.(NS|BO)$/.test(x.symbol))
+    .map((x) => ({ sym: x.symbol.slice(0, -3).toUpperCase(), exchange: x.symbol.endsWith('.BO') ? 'BSE' : 'NSE', name: x.longname || x.shortname || '' }))
+    .filter((x) => x.name && /^[A-Z0-9&_-]{1,20}$/.test(x.sym) && !seen.has(x.exchange + x.sym) && seen.add(x.exchange + x.sym))
+    .slice(0, 10);
 }
 
 module.exports = { fetchPrice, fetchPrices, searchStocks };

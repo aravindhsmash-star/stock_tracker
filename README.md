@@ -5,7 +5,9 @@ Everything below uses free plans: **Render** (web app), **Neon** (database), **c
 
 - Calls are shared with everyone who has an account.
 - Each person's buys are visible only to them.
-- Prices are checked hourly on trading days, even when nobody has the page open. Alerts go to Telegram when a call hits a target or its stop loss.
+- Prices are checked hourly on trading days, even when nobody has the page open.
+- One shared Telegram bot posts alerts when a call comes near its buy price (±5% of entry), hits a target, or hits its stop loss, plus a morning buy-zone summary. Alerts can go to a shared Telegram group.
+- NSE and BSE stocks are both supported.
 - Prices come from Yahoo Finance and are about 15 minutes delayed.
 
 ---
@@ -75,13 +77,45 @@ To force a check anytime: add `&force=1` to the URL, or tap **Check now** in the
 
 ---
 
+## 7. Group alerts and the morning summary
+
+**Shared group (recommended).** One bot serves everyone.
+1. In Telegram, create a group (e.g. "Trade Calls") and add your friend and your bot.
+2. Send any message in the group (e.g. "hi"), so the bot sees the group.
+3. In the app: **Settings → Group alerts → Link group**. A confirmation appears in the group.
+4. Tap **Send test to group** to check.
+
+What goes where:
+
+| Alert | Group | Private chat with the bot |
+|---|---|---|
+| Near buy price (within ±5% of entry, either side) | ✅ | – |
+| Target 1, final target, stop loss | ✅ | Only people who hold that call get their own P&L |
+| Morning buy-zone summary | ✅ | – |
+
+Without a linked group, every alert goes to each person's private chat instead.
+
+Alerts don't repeat: "near buy price" fires when a stock enters the zone, and again only after it has left and come back.
+To change the zone width, set `BUY_ZONE_PCT` in Render's Environment (e.g. `3`).
+
+**Morning summary.** Add a second job on cron-job.org:
+- **URL:** `https://YOUR-APP.onrender.com/api/cron/summary?key=YOUR_CRON_SECRET`
+- **Schedule:** 9:05, Monday–Friday, time zone Asia/Kolkata.
+
+It refreshes prices, then posts the open buy calls within ±5% of entry, closest first. You can also send it any time from **Settings → Send buy-zone summary now**.
+
+## BSE stocks
+
+When adding a call, pick the stock from the search list (it shows `· NSE` or `· BSE`) or choose **Exchange → BSE**.
+A pasted call that mentions "BSE" is set to BSE automatically. BSE prices come from Yahoo's `.BO` tickers.
+
 ## Good to know
 
 - **First load can be slow.** After a quiet spell, Render takes 30–60 seconds to wake the app. That's normal on the free plan.
 - **Alerts fire once per change.** A call alerts when it first reaches Target 1, the final target or its stop loss. When a call is first seen (for example right after importing), its current state is recorded silently, so you don't get a flood of old alerts.
 - **Text levels** ("NA", "Open") never trigger alerts. Only numeric stop loss and targets do.
 - **Market holidays** aren't known to the app. On a holiday it just re-reads the previous close.
-- **Missing prices.** If "Last check" says *No price for XYZ*, the symbol doesn't match Yahoo's NSE ticker. Delete the call and add it again by picking the stock from the search list.
+- **Missing prices.** If "Last check" says *No price for XYZ*, the symbol doesn't match Yahoo's ticker on that exchange. Delete the call and add it again by picking the stock from the search list.
 - **Backups.** Use **Settings → Download backup** now and then. It saves all calls plus your own buys as a JSON file you can re-import.
 - **Free plan limits change.** Check Render's and Neon's pricing pages if something stops working.
 - **Yahoo Finance** is free and unofficial. If it changes, prices stop updating until the code is adjusted; the rest of the app keeps working and you can type prices by hand.

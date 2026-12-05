@@ -33,6 +33,21 @@ function marketOpen(date = new Date()) {
 const SYM_RE = /^[A-Z0-9&_-]{1,20}$/;
 const ID_RE = /^[A-Za-z0-9_.:-]{1,64}$/;
 
+// Exchange: NSE (default) or BSE
+function cleanEx(x) { return String(x || '').toUpperCase() === 'BSE' ? 'BSE' : 'NSE'; }
+// Key used for prices/logs: NSE stays the plain symbol (backwards compatible), BSE gets a prefix
+function priceKey(x) { return cleanEx(x && x.exchange) === 'BSE' ? 'BSE:' + x.sym : x.sym; }
+// Yahoo ticker for a price key
+function yahooTicker(key) { return key.startsWith('BSE:') ? key.slice(4) + '.BO' : key + '.NS'; }
+function labelOf(x) { return x.sym + (cleanEx(x.exchange) === 'BSE' ? ' (BSE)' : ''); }
+// Buy-zone width in %, from BUY_ZONE_PCT (default 5)
+function zonePct() { const v = parseFloat(process.env.BUY_ZONE_PCT); return Number.isFinite(v) && v > 0 && v <= 50 ? v : 5; }
+// Open buy call within ±zone% of entry (and not past target/stop loss)
+function inBuyZone(c, p) {
+  if (c.side !== 'buy' || c.closed || p == null || !isN(c.entry) || callStatus(c, p) !== 'open') return false;
+  return Math.abs((p / c.entry - 1) * 100) <= zonePct();
+}
+
 function cleanLevel(v) {
   if (v == null || v === '') return null;
   if (isN(v)) return v;
@@ -52,7 +67,7 @@ function cleanCall(id, d) {
     n: { sl: cleanLevel(r && r.n && r.n.sl), tp: cleanLevel(r && r.n && r.n.tp), tp2: cleanLevel(r && r.n && r.n.tp2) },
   })) : undefined;
   return {
-    id, sym, side,
+    id, sym, side, exchange: cleanEx(d.exchange),
     name: d.name ? String(d.name).slice(0, 120) : null,
     entry: d.entry,
     sl: cleanLevel(d.sl), tp: cleanLevel(d.tp), tp2: cleanLevel(d.tp2),
@@ -72,7 +87,7 @@ function cleanBuy(id, d) {
   if (!isN(d.qty) || d.qty <= 0) throw new Error('Invalid quantity');
   if (!isN(d.price) || d.price <= 0) throw new Error('Invalid price');
   return {
-    id, sym,
+    id, sym, exchange: cleanEx(d.exchange),
     callId: d.callId && ID_RE.test(String(d.callId)) ? String(d.callId) : null,
     qty: d.qty, price: d.price,
     date: isNaN(Date.parse(d.date)) ? new Date().toISOString() : new Date(d.date).toISOString(),
@@ -82,4 +97,4 @@ function cleanBuy(id, d) {
 
 function inr(n) { return '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
 
-module.exports = { isN, callStatus, marketOpen, istParts, cleanCall, cleanBuy, inr, SYM_RE, ID_RE };
+module.exports = { isN, callStatus, marketOpen, istParts, cleanCall, cleanBuy, inr, SYM_RE, ID_RE, cleanEx, priceKey, yahooTicker, labelOf, zonePct, inBuyZone };

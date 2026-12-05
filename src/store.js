@@ -62,7 +62,8 @@ function pgStore(url) {
     },
     async setTelegram(id, chat) { await q('UPDATE users SET tg_chat_id=$2 WHERE id=$1', [id, chat]); },
     async telegramUsers() { return (await q('SELECT id,name,tg_chat_id FROM users WHERE tg_chat_id IS NOT NULL AND tg_chat_id<>\'\'')).rows; },
-    async calls() { return (await q('SELECT data FROM calls ORDER BY (data->>\'date\') DESC, id')).rows.map((r) => r.data); },
+    async calls() { return (await q('SELECT data, created_by FROM calls ORDER BY (data->>\'date\') DESC, id')).rows.map((r) => ({ ...r.data, createdBy: r.created_by })); },
+    async callOwner(id) { const r = (await q('SELECT created_by FROM calls WHERE id=$1', [id])).rows[0]; return r ? { exists: true, createdBy: r.created_by } : { exists: false, createdBy: null }; },
     async upsertCall(id, data, userId) {
       await q(`INSERT INTO calls(id,data,created_by) VALUES($1,$2,$3)
                ON CONFLICT (id) DO UPDATE SET data=EXCLUDED.data, updated_at=now()`, [id, data, userId || null]);
@@ -120,8 +121,9 @@ function memoryStore() {
     async createUser(u) { const r = { id: users.length + 1, tg_chat_id: null, ...u }; users.push(r); return r; },
     async setTelegram(id, chat) { const u = users.find((x) => x.id === id); if (u) u.tg_chat_id = chat; },
     async telegramUsers() { return users.filter((u) => u.tg_chat_id).map((u) => ({ id: u.id, name: u.name, tg_chat_id: u.tg_chat_id })); },
-    async calls() { return [...calls.values()].map(clone).sort((a, b) => (b.date || '').localeCompare(a.date || '')); },
-    async upsertCall(id, data) { calls.set(id, clone(data)); },
+    async calls() { return [...calls.values()].map((c) => ({ ...clone(c.data), createdBy: c.createdBy })).sort((a, b) => (b.date || '').localeCompare(a.date || '')); },
+    async callOwner(id) { const c = calls.get(id); return c ? { exists: true, createdBy: c.createdBy } : { exists: false, createdBy: null }; },
+    async upsertCall(id, data, userId) { const ex = calls.get(id); calls.set(id, { data: clone(data), createdBy: ex ? ex.createdBy : (userId || null) }); },
     async deleteCall(id) { calls.delete(id); delete alerts[id]; },
     async buys(userId) { return [...buys.values()].filter((b) => b.userId === userId).map(({ userId: _u, ...d }) => clone(d)); },
     async allBuys() { return [...buys.values()].map(clone); },

@@ -4,11 +4,11 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { createStore } = require('./store');
-const { cleanCall, cleanBuy, marketOpen, ID_RE, SYM_RE, isN } = require('./logic');
+const { cleanCall, cleanBuy, marketOpen, ID_RE, SYM_RE, isN, cleanEx, priceKey, zonePct } = require('./logic');
 const { hashPassword, checkPassword, sessionToken, verify, safeEqual } = require('./auth');
-const { runCheck, applyPrices, openSymbols } = require('./check');
+const { runCheck, applyPrices, openKeys, sendSummary, groupChat } = require('./check');
 const { searchStocks } = require('./market');
-const { sendTelegram } = require('./telegram');
+const { sendTelegram, recentGroups } = require('./telegram');
 
 const PORT = Number(process.env.PORT) || 3000;
 const store = createStore();
@@ -66,10 +66,17 @@ async function api(req, res, url) {
     let needMissing = false;
     if (!force && !marketOpen()) {
       const [calls, buys, prices] = await Promise.all([store.calls(), store.allBuys(), store.prices()]);
-      needMissing = openSymbols(calls, buys).some((s) => !prices[s]);
+      needMissing = openKeys(calls, buys).some((s) => !prices[s]);
       if (!needMissing) return send(res, 200, { skipped: 'Market closed' });
     }
     runCheck(store, force ? 'cron-forced' : 'cron').catch((e) => console.error('cron check failed', e));
+    return send(res, 202, { started: true });
+  }
+  // Morning summary (cron-job.org, ~9:05 IST Mon–Fri): refresh prices, then post the buy-zone list
+  if (p === '/api/cron/summary') {
+    if (!process.env.CRON_SECRET || !safeEqual(url.searchParams.get('key'), process.env.CRON_SECRET)) return send(res, 403, { error: 'Bad key' });
+    runCheck(store, 'summary').catch((e) => console.error('summary check failed', e))
+      .then(() => sendSummary(store)).catch((e) => console.error('summary failed', e));
     return send(res, 202, { started: true });
   }
 
@@ -116,7 +123,9 @@ async function api(req, res, url) {
 
   if (p === '/api/state' && m === 'GET') {
     const [calls, buys, prices, logs, last] = await Promise.all([store.calls(), store.buys(user.id), store.prices(), store.logs(6), store.getMeta('last_check')]);
-    return send(res, 200, { user: publicUser(user), calls, buys, prices, logs, last, marketOpen: marketOpen() });
+    const shaped = calls.map(({ createdBy, ...c }) => ({ ...c, canDelete: createdBy === user.id }));
+    const g = await groupChat(store);
+    return send(res, 200, { user: publicUser(user), calls: shaped, buys, prices, logs, last, marketOpen: marketOpen(), zonePct: zonePct(), group: g ? { title: g.title, fromEnv: !!process.env.TELEGRAM_GROUP_CHAT_ID } : null });
   }
 
   let mm = p.match(/^\/api\/calls\/([^/]+)$/);
@@ -126,7 +135,12 @@ async function api(req, res, url) {
       let data; try { data = cleanCall(id, await readBody(req)); } catch (e) { return send(res, e.code || 400, { error: e.message }); }
       await store.upsertCall(id, data, user.id); return send(res, 200, { ok: true, call: data });
     }
-    if (m === 'DELETE') { await store.deleteCall(id); return send(res, 200, { ok: true }); }
+    if (m === 'DELETE') {
+      const o = await store.callOwner(id);
+      if (!o.exists) return send(res, 200, { ok: true });
+      if (o.createdBy !== user.id) return send(res, 403, { error: 'Only the person who added this call can delete it.' });
+      await store.deleteCall(id); return send(res, 200, { ok: true });
+    }
   }
   mm = p.match(/^\/api\/buys\/([^/]+)$/);
   if (mm) {
@@ -143,8 +157,32 @@ async function api(req, res, url) {
   if (p === '/api/prices' && m === 'POST') {
     const b = await readBody(req); const sym = String(b.sym || '').toUpperCase();
     if (!SYM_RE.test(sym) || !isN(b.price) || b.price <= 0) return send(res, 400, { error: 'Bad symbol or price' });
-    const r = await applyPrices(store, { [sym]: b.price });
+    const r = await applyPrices(store, { [priceKey({ sym, exchange: cleanEx(b.exchange) })]: b.price });
     return send(res, 200, { ok: true, ...r });
+  }
+  // Shared Telegram group for call alerts
+  if (p === '/api/telegram/group/detect' && m === 'POST') {
+    if (process.env.TELEGRAM_GROUP_CHAT_ID) return send(res, 400, { error: 'The group is fixed by TELEGRAM_GROUP_CHAT_ID on the server.' });
+    const r = await recentGroups();
+    if (!r.ok) return send(res, 502, { error: 'Telegram said: ' + r.error });
+    if (!r.groups.length) return send(res, 404, { error: 'No group found. Add the bot to your group, send any message in the group, then try again.' });
+    const g = r.groups[0];
+    await store.setMeta('group_chat', g);
+    const t = await sendTelegram(g.id, '✅ Trade tracker is linked to this group. Call alerts and the morning buy-zone summary will be posted here.');
+    return send(res, 200, { group: { title: g.title }, others: r.groups.slice(1).map((x) => x.title), test: t.ok ? 'sent' : t.error });
+  }
+  if (p === '/api/telegram/group/test' && m === 'POST') {
+    const g = await groupChat(store);
+    if (!g) return send(res, 400, { error: 'No group linked yet.' });
+    const t = await sendTelegram(g.id, '✅ Test from Trade tracker (sent by ' + (user.name || user.email) + ')');
+    return t.ok ? send(res, 200, { ok: true }) : send(res, 502, { error: 'Telegram said: ' + t.error });
+  }
+  if (p === '/api/telegram/group' && m === 'DELETE') {
+    await store.setMeta('group_chat', null);
+    return send(res, 200, { ok: true });
+  }
+  if (p === '/api/summary' && m === 'POST') {
+    try { return send(res, 200, await sendSummary(store)); } catch (e) { return send(res, 502, { error: 'Summary failed: ' + e.message }); }
   }
   if (p === '/api/check' && m === 'POST') {
     try { return send(res, 200, await runCheck(store, 'manual:' + user.id)); } catch (e) { return send(res, 502, { error: 'Price check failed: ' + e.message }); }
@@ -155,7 +193,8 @@ async function api(req, res, url) {
     try { return send(res, 200, { results: await searchStocks(q) }); } catch (e) { return send(res, 502, { error: 'Stock search unavailable: ' + e.message }); }
   }
   if (p === '/api/export' && m === 'GET') {
-    const [calls, buys, prices] = await Promise.all([store.calls(), store.buys(user.id), store.prices()]);
+    const [allCalls, buys, prices] = await Promise.all([store.calls(), store.buys(user.id), store.prices()]);
+    const calls = allCalls.map(({ createdBy, ...c }) => c);
     const day = new Date().toISOString().slice(0, 10);
     return send(res, 200, { exportedAt: new Date().toISOString(), calls, myBuys: buys, prices }, { 'Content-Disposition': 'attachment; filename="trade-tracker-' + day + '.json"' });
   }

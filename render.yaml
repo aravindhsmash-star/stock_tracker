@@ -19,3 +19,5 @@ services:
         sync: false
       - key: TELEGRAM_BOT_TOKEN
         sync: false
+      - key: BUY_ZONE_PCT
+        value: "5"
