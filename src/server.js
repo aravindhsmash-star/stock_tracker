@@ -133,6 +133,15 @@ async function api(req, res, url) {
     const id = decodeURIComponent(mm[1]); if (!ID_RE.test(id)) return send(res, 400, { error: 'Bad id' });
     if (m === 'PUT') {
       let data; try { data = cleanCall(id, await readBody(req)); } catch (e) { return send(res, e.code || 400, { error: e.message }); }
+      const cur = await store.getCall(id);
+      if (cur) {
+        const { createdBy, ...old } = cur;
+        // Only the creator can change symbol, exchange, side, entry, date, allocation, holding or note.
+        // Everyone else can revise stop loss / targets and close or reopen the call.
+        if (createdBy !== user.id) data = { ...old, sl: data.sl, tp: data.tp, tp2: data.tp2, closed: data.closed, ...(data.rev ? { rev: data.rev } : {}) };
+        // A changed stock or entry starts its alert memory fresh (no stale alerts)
+        if (old.sym !== data.sym || (old.exchange || 'NSE') !== data.exchange || old.entry !== data.entry || old.side !== data.side) await store.clearAlerts(id);
+      }
       await store.upsertCall(id, data, user.id); return send(res, 200, { ok: true, call: data });
     }
     if (m === 'DELETE') {

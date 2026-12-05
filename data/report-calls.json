@@ -1186,7 +1186,7 @@
  },
  {
   "id": "cer-83",
-  "sym": "DYNAMICCAB",
+  "sym": "DYCL",
   "side": "buy",
   "name": "Dynamic Cables Ltd",
   "entry": 580.0,
@@ -1197,11 +1197,12 @@
   "months": null,
   "date": "2024-08-23T00:00:00.000Z",
   "closed": true,
-  "note": "Report #83 | Moderate risk | Closed | Closed in Profit | Exit ₹831 on Dec 5, 2024 | Target 3: ₹1,000 | Source: City Equity Research EQ_36M_Aug 2024"
+  "note": "Report #83 | Moderate risk | Closed | Closed in Profit | Exit ₹831 on Dec 5, 2024 | Target 3: ₹1,000 | Source: City Equity Research EQ_36M_Aug 2024",
+  "exchange": "NSE"
  },
  {
   "id": "cer-84",
-  "sym": "TILAKNAGAR",
+  "sym": "TI",
   "side": "buy",
   "name": "Tilaknagar Industries Ltd",
   "entry": 270.0,
@@ -1212,7 +1213,8 @@
   "months": null,
   "date": "2024-08-27T00:00:00.000Z",
   "closed": true,
-  "note": "Report #84 | Moderate risk | Closed | T1 & T2 Hit (+) Trail SL | Exit ₹351 on Feb 10, 2025 | Target 3: ₹540 | Source: City Equity Research EQ_36M_Aug 2024"
+  "note": "Report #84 | Moderate risk | Closed | T1 & T2 Hit (+) Trail SL | Exit ₹351 on Feb 10, 2025 | Target 3: ₹540 | Source: City Equity Research EQ_36M_Aug 2024",
+  "exchange": "NSE"
  },
  {
   "id": "cer-85",
@@ -1771,7 +1773,7 @@
  },
  {
   "id": "cer-122",
-  "sym": "TILAKNAGAR",
+  "sym": "TI",
   "side": "buy",
   "name": "Tilaknagar Industries Ltd",
   "entry": 458.0,
@@ -1782,7 +1784,8 @@
   "months": null,
   "date": "2026-05-12T00:00:00.000Z",
   "closed": false,
-  "note": "Report #122 | Easy risk | Open - Full Qty | Holding Fully | Source: City Equity Research EQ_36M_Aug 2024"
+  "note": "Report #122 | Easy risk | Open - Full Qty | Holding Fully | Source: City Equity Research EQ_36M_Aug 2024",
+  "exchange": "NSE"
  },
  {
   "id": "cer-123",
@@ -2127,7 +2130,8 @@
   "months": null,
   "date": "2024-08-23T00:00:00.000Z",
   "closed": true,
-  "note": "Report #146 | Easy risk | Closed | Closed in Profit | Exit ₹3,350 on Jan 31, 2025 | Target 3: ₹3,800 | Source: City Equity Research EQ_36M_Aug 2024"
+  "note": "Report #146 | Easy risk | Closed | Closed in Profit | Exit ₹3,350 on Jan 31, 2025 | Target 3: ₹3,800 | Source: City Equity Research EQ_36M_Aug 2024",
+  "exchange": "BSE"
  },
  {
   "id": "cer-147",
@@ -2146,7 +2150,7 @@
  },
  {
   "id": "cer-148",
-  "sym": "KWALITY",
+  "sym": "KPL",
   "side": "buy",
   "name": "Kwality Pharmaceuticals",
   "entry": 1140.0,
@@ -2157,7 +2161,8 @@
   "months": null,
   "date": "2025-07-01T00:00:00.000Z",
   "closed": true,
-  "note": "Report #148 | Risky risk | Closed | Closed in Profit | Exit ₹1,715 on May 19, 2026 | Source: City Equity Research EQ_36M_Aug 2024"
+  "note": "Report #148 | Risky risk | Closed | Closed in Profit | Exit ₹1,715 on May 19, 2026 | Source: City Equity Research EQ_36M_Aug 2024",
+  "exchange": "NSE"
  },
  {
   "id": "cer-149",
