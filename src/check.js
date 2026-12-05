@@ -3,7 +3,7 @@
 // - Call alerts (near buy price, target 1, final target, stop loss) go to the linked Telegram group,
 //   or to every user's own chat when no group is linked.
 // - Holders also get a private message with their own P&L when a target or stop loss is hit.
-const { callStatus, isN, inr, priceKey, labelOf, zonePct, inBuyZone } = require('./logic');
+const { callStatus, isN, inr, priceKey, labelOf, zonePct, inBuyZone, entryText, entDiff, diffText } = require('./logic');
 const { fetchPrices } = require('./market');
 const { sendTelegram } = require('./telegram');
 
@@ -53,7 +53,7 @@ async function applyPrices(store, priceMap) {
     if (zPrev !== zNow) {
       await store.setAlertStatus('zone:' + c.id, zNow);
       if (zPrev !== undefined && zNow === 'in') {
-        sent += await broadcast(store, '🟡 ' + title(c) + ' is near the buy price\nNow ' + inr(p) + ', entry ' + inr(c.entry) + ' (' + pct(p, c.entry) + ')\n' + levels(c));
+        sent += await broadcast(store, '🟡 ' + title(c) + ' is near the buy price\nNow ' + inr(p) + ', entry ' + entryText(c) + ' (' + diffText(c, p) + ')\n' + levels(c));
       }
     }
 
@@ -64,7 +64,7 @@ async function applyPrices(store, priceMap) {
     await store.setAlertStatus(c.id, st);
     if (prev === undefined || !ALERTING.has(st)) continue;
     const icon = st === 'stop' ? '🔴' : '🟢';
-    const head = icon + ' ' + title(c) + ' ' + c.side + ' call hit ' + describe(c, st) + '\nNow ' + inr(p) + ', entry ' + inr(c.entry) + ' (' + pct(p, c.entry) + ')';
+    const head = icon + ' ' + title(c) + ' ' + c.side + ' call hit ' + describe(c, st) + '\nNow ' + inr(p) + ', entry ' + entryText(c) + ' (' + diffText(c, p) + ')';
     if (hasGroup) sent += await broadcast(store, head);
     for (const u of tgUsers) {
       let q = 0; let pl = 0;
@@ -114,14 +114,14 @@ async function sendSummary(store) {
   for (const c of calls) {
     const pr = prices[priceKey(c)];
     if (!pr || !inBuyZone(c, pr.p)) continue;
-    rows.push({ c, p: pr.p, d: (pr.p / c.entry - 1) * 100 });
+    rows.push({ c, p: pr.p, d: entDiff(c, pr.p) });
   }
   rows.sort((a, b) => Math.abs(a.d) - Math.abs(b.d));
   const day = new Date().toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata', weekday: 'short', day: 'numeric', month: 'short' });
   const open = calls.filter((c) => !c.closed).length;
   let text = '📋 Buy zone for ' + day + ' (within ±' + zonePct() + '% of entry, last prices)\n';
   if (!rows.length) text += '\nNo open buy calls are near their entry price right now.';
-  else rows.forEach((r, i) => { text += '\n' + (i + 1) + '. ' + labelOf(r.c) + ': ' + inr(r.p) + ' vs entry ' + inr(r.c.entry) + ' (' + pct(r.p, r.c.entry) + '), ' + levels(r.c); });
+  else rows.forEach((r, i) => { text += '\n' + (i + 1) + '. ' + labelOf(r.c) + ': ' + inr(r.p) + ' vs entry ' + entryText(r.c) + ' (' + diffText(r.c, r.p) + '), ' + levels(r.c); });
   text += '\n\n' + rows.length + ' of ' + open + ' open calls in the zone.';
   const n = await broadcast(store, text);
   await store.setMeta('last_summary', { at: new Date().toISOString(), calls: rows.length, sent: n });

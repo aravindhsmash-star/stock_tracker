@@ -42,10 +42,23 @@ function yahooTicker(key) { return key.startsWith('BSE:') ? key.slice(4) + '.BO'
 function labelOf(x) { return x.sym + (cleanEx(x.exchange) === 'BSE' ? ' (BSE)' : ''); }
 // Buy-zone width in %, from BUY_ZONE_PCT (default 5)
 function zonePct() { const v = parseFloat(process.env.BUY_ZONE_PCT); return Number.isFinite(v) && v > 0 && v <= 50 ? v : 5; }
+// Entry is one price, or a range (entryLo–entryHi) with entry = its middle
+function isRange(c) { return isN(c.entryLo) && isN(c.entryHi); }
+function entryText(c) { return isRange(c) ? inr(c.entryLo) + ' – ' + inr(c.entryHi) : inr(c.entry); }
+// % from entry, or from the nearest edge of the range (0 inside the range)
+function entDiff(c, p) {
+  const lo = isRange(c) ? c.entryLo : c.entry; const hi = isRange(c) ? c.entryHi : c.entry;
+  return p < lo ? (p / lo - 1) * 100 : p > hi ? (p / hi - 1) * 100 : 0;
+}
+function diffText(c, p) {
+  const d = entDiff(c, p);
+  if (isRange(c) && d === 0) return 'within the entry range';
+  return (d >= 0 ? '+' : '') + d.toFixed(1) + '%' + (isRange(c) ? (d > 0 ? ' above the range' : ' below the range') : '');
+}
 // Open buy call within ±zone% of entry (and not past target/stop loss)
 function inBuyZone(c, p) {
   if (c.side !== 'buy' || c.closed || p == null || !isN(c.entry) || callStatus(c, p) !== 'open') return false;
-  return Math.abs((p / c.entry - 1) * 100) <= zonePct();
+  return Math.abs(entDiff(c, p)) <= zonePct();
 }
 
 function cleanLevel(v) {
@@ -59,6 +72,8 @@ function cleanCall(id, d) {
   if (!d || typeof d !== 'object') throw new Error('Call data missing');
   const sym = String(d.sym || '').toUpperCase().trim();
   if (!SYM_RE.test(sym)) throw new Error('Invalid symbol');
+  let lo = isN(d.entryLo) && d.entryLo > 0 ? d.entryLo : null; let hi = isN(d.entryHi) && d.entryHi > 0 ? d.entryHi : null;
+  if (lo != null && hi != null) { if (hi < lo) [lo, hi] = [hi, lo]; if (lo === hi) { d.entry = lo; lo = hi = null; } else d.entry = Math.round((lo + hi) * 50) / 100; } else { lo = hi = null; }
   if (!isN(d.entry) || d.entry <= 0) throw new Error('Invalid entry price');
   const side = d.side === 'sell' ? 'sell' : 'buy';
   const rev = Array.isArray(d.rev) ? d.rev.slice(-20).map((r) => ({
@@ -69,7 +84,7 @@ function cleanCall(id, d) {
   return {
     id, sym, side, exchange: cleanEx(d.exchange),
     name: d.name ? String(d.name).slice(0, 120) : null,
-    entry: d.entry,
+    entry: d.entry, entryLo: lo, entryHi: hi,
     sl: cleanLevel(d.sl), tp: cleanLevel(d.tp), tp2: cleanLevel(d.tp2),
     alloc: isN(d.alloc) ? d.alloc : null,
     months: isN(d.months) ? d.months : null,
@@ -98,4 +113,4 @@ function cleanBuy(id, d) {
 
 function inr(n) { return '₹' + Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 }); }
 
-module.exports = { isN, callStatus, marketOpen, istParts, cleanCall, cleanBuy, inr, SYM_RE, ID_RE, cleanEx, priceKey, yahooTicker, labelOf, zonePct, inBuyZone };
+module.exports = { isRange, entryText, entDiff, diffText, isN, callStatus, marketOpen, istParts, cleanCall, cleanBuy, inr, SYM_RE, ID_RE, cleanEx, priceKey, yahooTicker, labelOf, zonePct, inBuyZone };

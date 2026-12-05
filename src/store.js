@@ -57,6 +57,7 @@ function pgStore(url) {
     async userByEmail(email) { return (await q('SELECT * FROM users WHERE email=$1', [email])).rows[0] || null; },
     async user(id) { return (await q('SELECT * FROM users WHERE id=$1', [id])).rows[0] || null; },
     async userCount() { return Number((await q('SELECT count(*)::int AS n FROM users')).rows[0].n); },
+    async firstUserId() { const r = (await q('SELECT min(id) AS id FROM users')).rows[0]; return r && r.id != null ? Number(r.id) : null; },
     async createUser(u) {
       return (await q('INSERT INTO users(email,name,pass_hash) VALUES($1,$2,$3) RETURNING *', [u.email, u.name, u.pass_hash])).rows[0];
     },
@@ -120,6 +121,7 @@ function memoryStore() {
     async userByEmail(email) { return users.find((u) => u.email === email) || null; },
     async user(id) { return users.find((u) => u.id === id) || null; },
     async userCount() { return users.length; },
+    async firstUserId() { return users.length ? users[0].id : null; },
     async createUser(u) { const r = { id: users.length + 1, tg_chat_id: null, ...u }; users.push(r); return r; },
     async setTelegram(id, chat) { const u = users.find((x) => x.id === id); if (u) u.tg_chat_id = chat; },
     async telegramUsers() { return users.filter((u) => u.tg_chat_id).map((u) => ({ id: u.id, name: u.name, tg_chat_id: u.tg_chat_id })); },

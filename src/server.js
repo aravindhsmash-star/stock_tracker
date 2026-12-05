@@ -43,7 +43,14 @@ async function currentUser(req) {
   const p = verify(cookies(req).tt_sess);
   return p ? store.user(p.uid) : null;
 }
-function publicUser(u) { return { id: u.id, email: u.email, name: u.name, telegram: !!u.tg_chat_id }; }
+// The app owner: OWNER_EMAIL if set, otherwise the first account created (you)
+async function isOwner(u) {
+  if (!u) return false;
+  const want = String(process.env.OWNER_EMAIL || '').trim().toLowerCase();
+  if (want) return u.email === want;
+  return u.id === await store.firstUserId();
+}
+function publicUser(u, owner) { return { id: u.id, email: u.email, name: u.name, telegram: !!u.tg_chat_id, owner: !!owner }; }
 
 // Simple in-memory rate limit for login/signup: 10 tries / 15 min per IP
 const tries = new Map();
@@ -107,12 +114,13 @@ async function api(req, res, url) {
   // Basic CSRF guard: writes must come from this site (browser fetch sets this header)
   if (m !== 'GET' && req.headers['x-requested-with'] !== 'tracker') return send(res, 403, { error: 'Bad request origin.' });
 
-  if (p === '/api/me' && m === 'GET') return send(res, 200, { user: publicUser(user) });
+  const owner = await isOwner(user);
+  if (p === '/api/me' && m === 'GET') return send(res, 200, { user: publicUser(user, owner) });
   if (p === '/api/me/telegram' && m === 'PUT') {
     const b = await readBody(req); const chat = String(b.chatId || '').trim();
     if (chat && !/^-?\d{3,20}$/.test(chat)) return send(res, 400, { error: 'Telegram chat id should be a number, e.g. 123456789.' });
     await store.setTelegram(user.id, chat || null);
-    return send(res, 200, { user: publicUser({ ...user, tg_chat_id: chat || null }) });
+    return send(res, 200, { user: publicUser({ ...user, tg_chat_id: chat || null }, owner) });
   }
   if (p === '/api/me/telegram/test' && m === 'POST') {
     if (!process.env.TELEGRAM_BOT_TOKEN) return send(res, 400, { error: 'The server has no TELEGRAM_BOT_TOKEN set.' });
@@ -123,9 +131,9 @@ async function api(req, res, url) {
 
   if (p === '/api/state' && m === 'GET') {
     const [calls, buys, prices, logs, last] = await Promise.all([store.calls(), store.buys(user.id), store.prices(), store.logs(6), store.getMeta('last_check')]);
-    const shaped = calls.map(({ createdBy, ...c }) => ({ ...c, canDelete: createdBy === user.id }));
+    const shaped = calls.map(({ createdBy, ...c }) => ({ ...c, canEdit: owner, canDelete: owner || createdBy === user.id }));
     const g = await groupChat(store);
-    return send(res, 200, { user: publicUser(user), calls: shaped, buys, prices, logs, last, marketOpen: marketOpen(), zonePct: zonePct(), group: g ? { title: g.title, fromEnv: !!process.env.TELEGRAM_GROUP_CHAT_ID } : null });
+    return send(res, 200, { user: publicUser(user, owner), calls: shaped, buys, prices, logs, last, marketOpen: marketOpen(), zonePct: zonePct(), group: g ? { title: g.title, fromEnv: !!process.env.TELEGRAM_GROUP_CHAT_ID } : null });
   }
 
   let mm = p.match(/^\/api\/calls\/([^/]+)$/);
@@ -136,9 +144,8 @@ async function api(req, res, url) {
       const cur = await store.getCall(id);
       if (cur) {
         const { createdBy, ...old } = cur;
-        // Only the creator can change symbol, exchange, side, entry, date, allocation, holding or note.
-        // Everyone else can revise stop loss / targets and close or reopen the call.
-        if (createdBy !== user.id) data = { ...old, sl: data.sl, tp: data.tp, tp2: data.tp2, closed: data.closed, ...(data.rev ? { rev: data.rev } : {}) };
+        // Only the owner can change an existing call (entry, stop loss, targets, notes, close/reopen…)
+        if (!owner) return send(res, 403, { error: 'Only the owner can change existing calls.' });
         // A changed stock or entry starts its alert memory fresh (no stale alerts)
         if (old.sym !== data.sym || (old.exchange || 'NSE') !== data.exchange || old.entry !== data.entry || old.side !== data.side) await store.clearAlerts(id);
       }
@@ -147,7 +154,7 @@ async function api(req, res, url) {
     if (m === 'DELETE') {
       const o = await store.callOwner(id);
       if (!o.exists) return send(res, 200, { ok: true });
-      if (o.createdBy !== user.id) return send(res, 403, { error: 'Only the person who added this call can delete it.' });
+      if (!owner && o.createdBy !== user.id) return send(res, 403, { error: 'Only the owner, or the person who added this call, can delete it.' });
       await store.deleteCall(id); return send(res, 200, { ok: true });
     }
   }
@@ -211,7 +218,7 @@ async function api(req, res, url) {
     const b = await readBody(req, 4 * 1024 * 1024); let n = 0; let nb = 0; const bad = [];
     const callList = Array.isArray(b) ? b : (Array.isArray(b.calls) ? b.calls : []);
     for (const c of callList) {
-      try { if (!ID_RE.test(String(c.id))) throw new Error('Bad id'); await store.upsertCall(c.id, cleanCall(c.id, c), user.id); n++; } catch (e) { bad.push(String(c && c.id) + ': ' + e.message); }
+      try { if (!ID_RE.test(String(c.id))) throw new Error('Bad id'); if (!owner && (await store.callOwner(c.id)).exists) throw new Error('already exists (only the owner can change it)'); await store.upsertCall(c.id, cleanCall(c.id, c), user.id); n++; } catch (e) { bad.push(String(c && c.id) + ': ' + e.message); }
     }
     for (const x of Array.isArray(b.myBuys) ? b.myBuys : []) {
       try { if (!ID_RE.test(String(x.id))) throw new Error('Bad id'); if (await store.upsertBuy(x.id, user.id, cleanBuy(x.id, x))) nb++; } catch (e) { bad.push(String(x && x.id) + ': ' + e.message); }
